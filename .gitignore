@@ -1,6 +1,7 @@
 __*
 *.sqlite3
 .*
+!.agents
 *.env
 commit.txt
 data

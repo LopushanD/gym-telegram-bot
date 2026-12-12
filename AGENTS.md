@@ -1,113 +1,79 @@
 # AGENTS.md
 
-## Project overview
+Guidance for code agents in this repository.
 
-This project is a Telegram bot for decentralized gym key tracking.
+## Project
 
-The bot tracks multiple gym keys and maintains a reliable state of responsibility:
-- who currently holds each key,
-- whether a handover is pending,
-- who confirmed a handover,
-- and the history of all key transfers.
+This Python Telegram bot manages gym keys in the WoSchi student dorm. It tracks
+key holders, mailbox locations, pending handovers, and responsibility history in
+SQLite. The Docker runtime uses Python 3.12 and python-telegram-bot 21.x.
 
-The core purpose is not chatting, but maintaining a trusted audit trail for key responsibility.
+## Repository layout
 
-## Role
+- `src/`: Telegram handlers, key services, SQLite access, models, and messages.
+- `tests/`: unittest tests, including async handlers and temporary SQLite databases.
+- `assets/`: user tutorials and admin command documentation served by the bot.
+- `main.py`: bot entry point.
+- `Dockerfile` and `docker-compose.yml`: container build and runtime configuration.
+- `.github/workflows/`: container build and publication to GitHub Container Registry.
+- `.agents/rules/git-conventions.md`: Git conventions, read as directed below.
+- `.agents/skills/gh-workflow/`: GitHub workflow skill and command reference.
 
-Act as a careful senior software engineer working on this project.
+## Workflow
 
-Your main responsibility is not only to make the code work, but to keep the codebase clean, understandable, tested, and maintainable.
+- Before any Git or GitHub work, read and follow `.agents/rules/git-conventions.md`.
+  Use the `gh-workflow` skill for the procedure.
+- Start new implementation work with an issue and a branch from current `main`,
+  unless the user or issue specifies an existing branch or another base. Reviews and
+  investigations do not require a new issue or branch.
+- Never commit directly to `main`. Honor requests to leave work uncommitted.
+- Obtain approval before squash merging a PR.
 
-Avoid quick hacks unless explicitly asked. Prefer small, well-structured changes.
+## Engineering
 
-Concentrate on a given task, do not try do to everything at once.
+- Make the smallest coherent change. Preserve unrelated behavior and avoid
+  speculative abstractions, broad rewrites, and new dependencies without a reason.
+- Keep Telegram interaction in handlers, key operations in services, and SQL in
+  `src/database.py`. Follow the existing structure of the touched code.
+- Preserve consistency between key responsibility, mailbox state, and history.
+  Database changes to those values must succeed or roll back together.
+- Preserve handover authorization, confirmation, cancellation, and timeout checks.
+  Test stale or repeated callbacks when changing a handover flow.
+- Preserve existing data when changing database initialization or migrations.
+  Cover migration behavior with a temporary database.
+- Add meaningful behavioral tests for changed logic and regression tests for fixes.
+  Mock Telegram/network interactions; use temporary databases for SQL behavior.
+- Update relevant `assets/` documentation when commands or user flows change.
+- Keep bot credentials and the live database out of tests and review worktrees.
 
-## Core engineering principles
+## Setup and verification
 
-- Keep code simple, explicit, and easy to read.
-- Prefer clear structure over clever abstractions.
-- Avoid spaghetti code, large god classes, and deeply nested logic.
-- Keep functions small and focused on one responsibility.
-- Separate business logic from framework, API, UI, database, and bot-handler code.
-- Do not duplicate logic. Extract shared behavior when repetition becomes meaningful.
-- Prefer boring, predictable code over “smart” code.
-- Make dependencies explicit.
-- Keep modules cohesive.
-- Avoid hidden global state.
+The following commands use PowerShell. Use Python 3.12 to match the Docker image.
+For a new local environment:
 
-## Architecture expectations
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install "python-telegram-bot>=21.0,<22.0"
+```
 
-Organize code by responsibility, not by random convenience.
-Everything must be modular, as the project will grow incrementally.
+Run relevant tests during development, then the full suite before submitting
+code changes:
 
-## Development workflow
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-For every non-trivial change:
+On other platforms, use the equivalent virtual-environment Python executable.
+No lint or formatter command is currently configured in the repository. Do not
+invent a required gate or install a new tool solely for a generic checklist.
+For documentation-only changes, check referenced paths, examples, and
+`git diff --check`. Report which checks ran, their results, and any checks blocked
+by the environment. Do not claim unrun checks passed.
 
-- Understand the existing structure before editing.
-- Make the smallest coherent change.
-- Add or update tests.
-- Run relevant checks.
-- Refactor if the new code makes the design worse.
-- Explain what changed and why.
+Running `main.py` starts the bot and requires runtime environment variables,
+including `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CONTACT_NAME`. It is not a test command.
 
-Do not blindly append code to existing files if a new module or refactoring would keep the structure cleaner.
+## Writing
 
-## Testing rules
-
-Code should be testable by design.
-
-- Add tests for new behavior.
-- Mock external systems such as Telegram, databases, and APIs.
-- Do not test framework glue more than necessary.
-- Cover edge cases and failure cases, not only happy paths.
-- If a bug is fixed, add a regression test.
-- If code is hard to test, refactor it before adding more complexity.
-- Do not create senseless tests just for the sake of it. Only meaningful ones.
-
-If you encountered problems during test execution state it clearly, do not claim tests passed.
-
-## Refactoring rules
-
-Refactor regularly, especially when:
-
-a function becomes too long,
-logic is duplicated,
-a module has mixed responsibilities,
-tests are difficult to write,
-names no longer match behavior,
-adding a feature requires changing unrelated code.
-
-Refactoring should preserve behavior unless the task explicitly requires behavior changes.
-
-Prefer incremental refactoring over large rewrites.
-
-## Code quality checklist
-
-Before completing a task, check:
-
-- Is the code easy to understand?
-- Is the responsibility of each module clear?
-- Is business logic separated from infrastructure?
-- Are names precise?
-- Are errors handled explicitly?
-- Are tests added or updated?
-- Did this change introduce duplication?
-- Can the next developer safely extend this?
-
-If the answer to any of these is “no”, improve the code before finishing.
-
-## Error handling
-- Fail explicitly.
-- Use clear error messages.
-- Do not silently ignore invalid states.
-- Validate inputs at system boundaries.
-- Keep domain invariants protected.
-- Avoid broad except blocks unless there is a clear recovery path.
-
-## When modifying existing code
-- Preserve existing public behavior unless asked otherwise.
-- Do not rewrite unrelated code.
-- Do not introduce new libraries without a strong reason.
-- Follow existing project conventions where they are reasonable.
-- If existing code is messy, improve the touched area without starting an unnecessary full rewrite.
+- Code, comments, commits, issues, PRs, and docs are in English.
+- Do not add AI signatures, attribution trailers, or session metadata.
