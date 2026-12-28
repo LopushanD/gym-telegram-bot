@@ -164,7 +164,7 @@ class AddKeyCommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_accepts_multiword_key_name(self):
         self.key_label.return_value = "8 (Red spare)"
 
-        await add_key_command_handler(self.update, SimpleNamespace(args=["200", "Red", "spare"]))
+        await add_key_command_handler(self.update, SimpleNamespace(args=["200", "  Red", "spare  "]))
 
         self.add_key.assert_called_once_with(DATABASE_PATH, self.owner.id, name="Red spare")
         self.assertIn("8 (Red spare)", self.message.reply_text.await_args.args[0])
