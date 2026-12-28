@@ -91,7 +91,7 @@ TEST_MAILBOXES = (
 )
 
 def initialize_database(database_path):
-    """Create application tables and migrate existing key and history columns."""
+    """Create application tables and migrate existing member, key and history columns."""
     with database_connection(database_path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(
@@ -110,6 +110,9 @@ def initialize_database(database_path):
             )
             """
         )
+        member_columns = {row[1] for row in connection.execute("PRAGMA table_info(gym_members)")}
+        if "phone_number" in member_columns:
+            connection.execute("ALTER TABLE gym_members DROP COLUMN phone_number")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS keys (
