@@ -125,7 +125,13 @@ def initialize_database(database_path):
             )
             """
         )
+        connection.execute("BEGIN IMMEDIATE")
         key_columns = {row[1] for row in connection.execute("PRAGMA table_info(keys)")}
+        if "owner_member_id" not in key_columns:
+            connection.execute(
+                "ALTER TABLE keys ADD COLUMN owner_member_id INTEGER REFERENCES gym_members(id)"
+            )
+            connection.execute("UPDATE keys SET owner_member_id = current_holder_id")
         if "name" not in key_columns:
             connection.execute("ALTER TABLE keys ADD COLUMN name TEXT NOT NULL DEFAULT 'Unnamed'")
         if "is_in_mailbox" not in key_columns:
