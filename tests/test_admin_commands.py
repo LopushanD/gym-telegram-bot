@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, call, patch
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src import messages
+from src import bot, messages
 from src.admin_commands import (
     ACTIVATE_KEY_ADMIN_COMMAND,
     ADD_USER_ADMIN_COMMAND,
@@ -52,6 +52,32 @@ def build_member(telegram_user_id: int, *, is_admin: bool = False) -> GymMember:
         telegram_name="@dima",
         is_admin=is_admin,
     )
+
+
+class AdminCommandAliasTests(unittest.TestCase):
+    def test_both_spellings_reach_the_same_admin_handler(self):
+        with (
+            patch.object(bot, "initialize_database"),
+            patch.object(bot, "BOT_TOKEN", "123:test"),
+            patch.object(bot.Application, "run_polling", autospec=True) as poll,
+            patch("builtins.print"),
+        ):
+            bot.main()
+
+        application = poll.call_args.args[0]
+        callbacks = {
+            command: handler.callback
+            for handler in application.handlers[0]
+            for command in getattr(handler, "commands", ())
+        }
+        for original, alias, callback in (
+            ("adduser", "useradd", add_user_command_handler),
+            ("updateuser", "userupdate", update_user_command_handler),
+            ("givekey", "keygive", give_key_command_handler),
+        ):
+            with self.subTest(alias=alias):
+                self.assertIs(callbacks.get(original), callback)
+                self.assertIs(callbacks.get(alias), callback)
 
 
 class AdminCommandHelpTests(unittest.IsolatedAsyncioTestCase):
