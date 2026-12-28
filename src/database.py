@@ -158,9 +158,15 @@ def initialize_database(database_path):
 
 def add_key(database_path, owner_member_id: int, name: str | None = None) -> int:
     """Create an inactive key held by its owner and return its generated ID."""
+    if owner_member_id <= 0:
+        raise ValueError("owner_member_id must be positive")
+
     columns = ["current_holder_id", "owner_member_id", "is_active"]
     values: list[int | str] = [owner_member_id, owner_member_id, 0]
     if name is not None:
+        name = name.strip()
+        if not name:
+            raise ValueError("key name is required")
         columns.append("name")
         values.append(name)
     placeholders = ", ".join("?" for _ in values)
