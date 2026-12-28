@@ -106,12 +106,17 @@ class RegistrationDatabaseFieldTests(unittest.TestCase):
                 )
 
             initialize_database(database_path)
+            initialize_database(database_path)
 
             with closing(sqlite3.connect(database_path)) as connection, connection:
                 columns = {
                     row[1]
                     for row in connection.execute("PRAGMA table_info(gym_members)")
                 }
+                member = connection.execute(
+                    "SELECT id, telegram_user_id, name, surname, room_number, telegram_name "
+                    "FROM gym_members"
+                ).fetchone()
                 key_members = connection.execute(
                     "SELECT current_holder_id, owner_member_id FROM keys WHERE id = 1"
                 ).fetchone()
@@ -120,6 +125,7 @@ class RegistrationDatabaseFieldTests(unittest.TestCase):
                 ).fetchall()
 
             self.assertNotIn("phone_number", columns)
+            self.assertEqual((1, 123, "Ada", "Lovelace", 1204, "@ada"), member)
             self.assertEqual((1, 1), key_members)
             self.assertEqual([], foreign_key_errors)
 
