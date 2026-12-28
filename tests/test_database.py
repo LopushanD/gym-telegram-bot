@@ -229,27 +229,71 @@ class DatabaseTests(unittest.TestCase):
                     )
                     """
                 )
-                key_id = connection.execute(
+                other_id = create_gym_member(connection, "Weber", 102)
+                connection.executemany(
+                    "INSERT INTO keys (id, current_holder_id) VALUES (?, ?)",
+                    [(7, holder_id), (9, other_id)],
+                )
+                connection.execute(
                     """
-                    INSERT INTO keys (current_holder_id)
-                    VALUES (?)
-                    """,
-                    (holder_id,),
-                ).lastrowid
+                    CREATE TABLE key_holder_history (
+                        event_id INTEGER PRIMARY KEY,
+                        key_id INTEGER REFERENCES keys(id),
+                        holder_id INTEGER REFERENCES gym_members(id),
+                        taken_at TIMESTAMP
+                    )
+                    """
+                )
+                connection.execute(
+                    "INSERT INTO key_holder_history VALUES (1, 7, ?, '2026-01-01')",
+                    (other_id,),
+                )
 
             initialize_database(database_path)
 
             with closing(sqlite3.connect(database_path)) as connection, connection:
-                key_owner = connection.execute(
-                    """
-                    SELECT owner_member_id
-                    FROM keys
-                    WHERE id = ?
-                    """,
-                    (key_id,),
-                ).fetchone()
+                self.assertEqual(
+                    [(7, holder_id, holder_id), (9, other_id, other_id)],
+                    connection.execute(
+                        "SELECT id, current_holder_id, owner_member_id FROM keys ORDER BY id"
+                    ).fetchall(),
+                )
+                connection.execute("UPDATE keys SET owner_member_id = ? WHERE id = 7", (other_id,))
 
-            self.assertEqual((holder_id,), key_owner)
+            initialize_database(database_path)
+
+            with closing(sqlite3.connect(database_path)) as connection, connection:
+                self.assertEqual(
+                    (holder_id, other_id),
+                    connection.execute(
+                        "SELECT current_holder_id, owner_member_id FROM keys WHERE id = 7"
+                    ).fetchone(),
+                )
+                self.assertEqual(
+                    [(1, 7, other_id, "2026-01-01")],
+                    connection.execute(
+                        "SELECT event_id, key_id, holder_id, taken_at FROM key_holder_history"
+                    ).fetchall(),
+                )
+                self.assertEqual([], connection.execute("PRAGMA foreign_key_check").fetchall())
+                connection.execute("PRAGMA foreign_keys = ON")
+                with self.assertRaises(sqlite3.IntegrityError):
+                    connection.execute("UPDATE keys SET owner_member_id = -1 WHERE id = 7")
+
+    def test_key_owner_migration_rolls_back_if_the_holder_is_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = Path(directory) / "legacy.sqlite3"
+            with closing(sqlite3.connect(database_path)) as connection, connection:
+                connection.execute("CREATE TABLE keys (id INTEGER PRIMARY KEY, current_holder_id INTEGER)")
+                connection.execute("INSERT INTO keys VALUES (7, 42)")
+
+            with self.assertRaises(sqlite3.IntegrityError):
+                initialize_database(database_path)
+
+            with closing(sqlite3.connect(database_path)) as connection, connection:
+                columns = {row[1] for row in connection.execute("PRAGMA table_info(keys)")}
+                self.assertNotIn("owner_member_id", columns)
+                self.assertEqual([(7, 42)], connection.execute("SELECT id, current_holder_id FROM keys").fetchall())
 
     def test_get_active_keys_returns_existing_keys(self):
         with tempfile.TemporaryDirectory() as directory:
