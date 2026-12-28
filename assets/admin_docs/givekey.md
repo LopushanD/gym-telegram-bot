@@ -8,6 +8,8 @@ Use this when an admin needs to correct key possesion\. After the command succee
 
 `/givekey key_id telegram_id [-m/--mailbox True/False]`
 
+Alias: `/keygive` accepts the same arguments\.
+
 Required inputs:
 \- `key_id`: the number of the key\.
 \- `telegram_id`: the numeric Telegram ID of the registered member receiving the key\.

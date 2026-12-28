@@ -6,6 +6,8 @@ Registers a new gym member\.
 
 `/adduser telegram_id name surname room telegram_name`
 
+Alias: `/useradd` accepts the same arguments\.
+
 Required inputs:
 \- `telegram_id`: the member's numeric Telegram ID\.
 \- `name`: the member's first name\.
