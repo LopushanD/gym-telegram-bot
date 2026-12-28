@@ -131,7 +131,7 @@ async def add_key_command_handler(update: Update, context) -> None:
     if is_help_request(arguments):
         await reply_with_command_documentation(message, ADD_KEY_ADMIN_COMMAND)
         return
-    if not arguments or len(arguments) > 2:
+    if not arguments:
         await message.reply_text(messages.ADMIN_ADD_KEY_USAGE_TEXT)
         return
 
@@ -140,7 +140,7 @@ async def add_key_command_handler(update: Update, context) -> None:
     except ValueError:
         await message.reply_text(messages.ADMIN_BAD_VALUE_TEXT)
         return
-    name = str(arguments[1]) if len(arguments) == 2 else None
+    name = " ".join(arguments[1:]).strip() if len(arguments) > 1 else None
     if telegram_user_id <= 0 or name == "":
         await message.reply_text(messages.ADMIN_BAD_VALUE_TEXT)
         return

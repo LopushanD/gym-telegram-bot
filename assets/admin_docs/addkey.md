@@ -17,8 +17,8 @@ Optional input:
 `/addkey 123456789`
 Creates one inactive key named "Unnamed" for this member\.
 
-`/addkey 123456789 Red`
-Creates one inactive key named "Red" for this member\.
+`/addkey 123456789 Red spare`
+Creates one inactive key named "Red spare" for this member\.
 
 >Important:
 >\- Only registered admins can use this command\.
