@@ -8,6 +8,8 @@ Use this when a member changes room, Telegram username, or name data\. Only the 
 
 `/updateuser telegram_id option value [option value ...]`
 
+Alias: `/userupdate` accepts the same arguments\.
+
 Required input:
 \- `telegram_id`: the numeric Telegram ID of the member to update\.
 
