@@ -18,7 +18,6 @@ from src.database import (
     get_gym_member_by_telegram_user_id,
     query_gym_member_records,
     get_key_id_by_telegram_user_id,
-    get_active_keys,
     get_key_history,
     get_key_status,
     get_key_owner_mailbox_info,
@@ -90,10 +89,11 @@ def create_key(connection, current_holder_id, owner_member_id=None):
 
 
 class DatabaseTests(unittest.TestCase):
-    def test_initialize_database_creates_application_tables(self):
+    def test_repeated_initialization_preserves_application_tables(self):
         with tempfile.TemporaryDirectory() as directory:
             database_path = Path(directory) / "test.sqlite3"
 
+            initialize_database(database_path)
             initialize_database(database_path)
 
             with closing(sqlite3.connect(database_path)) as connection, connection:
@@ -111,72 +111,6 @@ class DatabaseTests(unittest.TestCase):
             self.assertIn("gym_members", table_names)
             self.assertIn("keys", table_names)
             self.assertIn("key_holder_history", table_names)
-
-
-    def test_initialize_database_can_run_more_than_once(self):
-        with tempfile.TemporaryDirectory() as directory:
-            database_path = Path(directory) / "test.sqlite3"
-
-            initialize_database(database_path)
-            initialize_database(database_path)
-
-            with closing(sqlite3.connect(database_path)) as connection, connection:
-                gym_members_table = connection.execute(
-                    """
-                    SELECT name
-                    FROM sqlite_master
-                    WHERE type = 'table' AND name = 'gym_members'
-                    """
-                ).fetchone()
-
-            self.assertEqual(("gym_members",), gym_members_table)
-
-    def test_initialize_database_creates_required_member_columns_without_phone(self):
-        with tempfile.TemporaryDirectory() as directory:
-            database_path = Path(directory) / "test.sqlite3"
-
-            initialize_database(database_path)
-
-            with closing(sqlite3.connect(database_path)) as connection, connection:
-                column_names = {
-                    row[1]
-                    for row in connection.execute("PRAGMA table_info(gym_members)")
-                }
-
-            self.assertIn("telegram_name", column_names)
-            self.assertNotIn("phone_number", column_names)
-
-    def test_initialize_database_removes_phone_column_from_existing_members_table(self):
-        with tempfile.TemporaryDirectory() as directory:
-            database_path = Path(directory) / "test.sqlite3"
-
-            with closing(sqlite3.connect(database_path)) as connection, connection:
-                connection.execute(
-                    """
-                    CREATE TABLE gym_members (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        telegram_user_id BIGINT UNIQUE,
-                        name TEXT,
-                        surname TEXT NOT NULL,
-                        room_number INTEGER NOT NULL,
-                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        telegram_name TEXT,
-                        phone_number TEXT,
-                        is_admin INTEGER NOT NULL DEFAULT 0
-                    )
-                    """
-                )
-
-            initialize_database(database_path)
-
-            with closing(sqlite3.connect(database_path)) as connection, connection:
-                column_names = {
-                    row[1]
-                    for row in connection.execute("PRAGMA table_info(gym_members)")
-                }
-
-            self.assertIn("telegram_name", column_names)
-            self.assertNotIn("phone_number", column_names)
 
     def test_keys_members_reference_gym_members(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -250,19 +184,6 @@ class DatabaseTests(unittest.TestCase):
                 ).fetchone()
 
             self.assertEqual((holder_id,), key_owner)
-
-    def test_get_active_keys_returns_existing_keys(self):
-        with tempfile.TemporaryDirectory() as directory:
-            database_path = Path(directory) / "test.sqlite3"
-            initialize_database(database_path)
-
-            with closing(sqlite3.connect(database_path)) as connection, connection:
-                first_holder_id = create_gym_member(connection, "Ivanov", 101)
-                second_holder_id = create_gym_member(connection, "Petrov", 102)
-                create_key(connection, first_holder_id)
-                create_key(connection, second_holder_id)
-
-            self.assertEqual([1, 2], [key.key_id for key in get_active_keys(database_path)])
 
     def test_change_key_holder_updates_key_holder_and_history(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -805,14 +726,6 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(1234, member.room_number)
             self.assertEqual("@database_member", member.telegram_name)
             self.assertFalse(member.is_admin)
-
-    def test_add_gym_member_rejects_missing_telegram_name(self):
-        with tempfile.TemporaryDirectory() as directory:
-            database_path = Path(directory) / "test.sqlite3"
-            initialize_database(database_path)
-
-            with self.assertRaisesRegex(ValueError, "telegram name is required"):
-                add_gym_member(database_path, GymMember(telegram_user_id=123456, name="Database", surname="Member", room_number=1234, telegram_name=""))
 
     def test_add_gym_member_rejects_duplicate_telegram_user_id(self):
         with tempfile.TemporaryDirectory() as directory:

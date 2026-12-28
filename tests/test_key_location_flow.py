@@ -77,10 +77,14 @@ class KeyLocationFlowTests(unittest.IsolatedAsyncioTestCase):
 
     def assert_start_menu(self, message, holder_actions):
         markup = message.edit_text.await_args.kwargs["reply_markup"]
-        callbacks = {button.callback_data for row in markup.inline_keyboard for button in row}
-        self.assertEqual(holder_actions, HOLDER_KEY_HANDOVER_CALLBACK in callbacks)
-        self.assertEqual(holder_actions, HOLDER_KEY_RETURN_MAILBOX_CALLBACK in callbacks)
-        self.assertEqual(not holder_actions, RECEIVER_MAILBOX_KEY_OBTAINED_CALLBACK in callbacks)
+        buttons = {button.callback_data: button.text for row in markup.inline_keyboard for button in row}
+        self.assertEqual(holder_actions, HOLDER_KEY_HANDOVER_CALLBACK in buttons)
+        if holder_actions:
+            self.assertEqual("Return key to mailbox", buttons[HOLDER_KEY_RETURN_MAILBOX_CALLBACK])
+            self.assertNotIn(RECEIVER_MAILBOX_KEY_OBTAINED_CALLBACK, buttons)
+        else:
+            self.assertEqual("Got key from mailbox", buttons[RECEIVER_MAILBOX_KEY_OBTAINED_CALLBACK])
+            self.assertNotIn(HOLDER_KEY_RETURN_MAILBOX_CALLBACK, buttons)
 
     async def test_return_prompts_and_cancellation_do_not_write_state_or_history(self):
         message = await self.press(200, HOLDER_KEY_RETURN_MAILBOX_CALLBACK)

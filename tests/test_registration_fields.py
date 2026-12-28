@@ -119,6 +119,7 @@ class RegistrationDatabaseFieldTests(unittest.TestCase):
                     "PRAGMA foreign_key_check"
                 ).fetchall()
 
+            self.assertIn("telegram_name", columns)
             self.assertNotIn("phone_number", columns)
             self.assertEqual((1, 1), key_members)
             self.assertEqual([], foreign_key_errors)
@@ -135,16 +136,6 @@ class RegistrationDatabaseFieldTests(unittest.TestCase):
                         "telegram name is required",
                     ):
                         add_gym_member(database_path, GymMember(telegram_user_id=telegram_user_id, name="Ada", surname="Lovelace", room_number=1204, telegram_name=telegram_name))
-
-            add_gym_member(database_path, GymMember(telegram_user_id=123, name="Ada", surname="Lovelace", room_number=1204, telegram_name="@ada"))
-
-            member = get_gym_member_by_telegram_user_id(database_path, 123)
-            self.assertEqual("@ada", member.telegram_name)
-            self.assertFalse(hasattr(member, "phone_number"))
-            self.assertEqual(
-                member,
-                get_gym_member_by_telegram_user_id(database_path, 123),
-            )
 
 
 class RegistrationCommandFieldTests(unittest.TestCase):

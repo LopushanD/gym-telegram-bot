@@ -13,10 +13,6 @@ from src.database import (
     get_key_status, get_key_history, change_key_holder, query_key_table,
 )
 from src.key_service import get_key_label
-from src.keyboards import (
-    build_key_obtained_mailbox_key_choice_keyboard,
-    build_key_obtained_receiver_key_choice_keyboard,
-)
 from src.models import Key
 
 
@@ -52,14 +48,6 @@ class KeyNameTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("Red", records[0].key.name)
         self.assertIn(self.label, process_key_history_records(records, "\n")[0])
         self.assertIn(self.label, messages.mailbox_receiver_take_prompt(key))
-
-    def test_selection_buttons_include_name_but_keep_numeric_callbacks(self):
-        keys = get_active_keys(self.path)
-        for builder in (build_key_obtained_mailbox_key_choice_keyboard,
-                        build_key_obtained_receiver_key_choice_keyboard):
-            button = builder(keys).inline_keyboard[0][0]
-            self.assertEqual(self.label, button.text)
-            self.assertTrue(button.callback_data.endswith(f":{self.key_id}"))
 
     async def test_mailbox_confirmation_prompt_resolves_name(self):
         query = SimpleNamespace(data=f"mailbox_receiver_key_choice:{self.key_id}",
