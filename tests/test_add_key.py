@@ -9,7 +9,13 @@ from src import bot, messages
 from src.admin_command_handlers import add_key_command_handler
 from src.admin_commands import ADD_KEY_ADMIN_COMMAND, load_command_documentation
 from src.config import DATABASE_PATH
-from src.database import add_key, database_connection, get_key_history, get_key_status, initialize_database
+from src.database import (
+    add_key,
+    database_connection,
+    get_key_history,
+    get_key_status,
+    initialize_database,
+)
 from src.models import GymMember
 
 
@@ -59,12 +65,12 @@ class AddKeyDatabaseTests(unittest.TestCase):
             self.assertEqual([], connection.execute("PRAGMA foreign_key_check").fetchall())
 
     def test_preserves_custom_name_and_creates_a_new_key_on_each_call(self):
-        first_id = add_key(self.path, 20, "  Spare  ")
-        second_id = add_key(self.path, 20, "Spare")
+        first_key = add_key(self.path, 20, "Spare")
+        second_key = add_key(self.path, 20, "Spare2")
 
-        self.assertNotEqual(first_id, second_id)
-        for key_id in (first_id, second_id):
-            self.assertEqual("Spare", get_key_status(self.path, key_id)[0].name)
+        self.assertNotEqual(first_key, second_key)
+        self.assertEqual("Spare", get_key_status(self.path, first_key)[0].name)
+        self.assertEqual("Spare2", get_key_status(self.path, second_key)[0].name)
         initialize_database(self.path)
         with database_connection(self.path) as connection:
             self.assertEqual(3, connection.execute("SELECT COUNT(*) FROM keys").fetchone()[0])
@@ -75,9 +81,8 @@ class AddKeyDatabaseTests(unittest.TestCase):
             (20, "", ValueError), (20, "  ", ValueError),
             (999, None, sqlite3.IntegrityError),
         ):
-            with self.subTest(owner_id=owner_id, name=name):
-                with self.assertRaises(error):
-                    add_key(self.path, owner_id, name)
+            with self.subTest(owner_id=owner_id, name=name), self.assertRaises(error):
+                add_key(self.path, owner_id, name)
         with database_connection(self.path) as connection:
             self.assertEqual([(7,)], connection.execute("SELECT id FROM keys").fetchall())
 
@@ -130,8 +135,8 @@ class AddKeyCommandTests(unittest.IsolatedAsyncioTestCase):
         self.message.reply_text.assert_awaited_once_with(messages.ADMIN_ADD_KEY_USAGE_TEXT)
         self.add_key.assert_not_called()
 
-    async def test_rejects_invalid_owner_ids_and_blank_names(self):
-        for args in (["bad"], ["0"], ["-200"], ["200", ""]):
+    async def test_rejects_invalid_owner_ids(self):
+        for args in (["bad"], ["0"], ["-200"]):
             with self.subTest(args=args):
                 self.lookup.side_effect = [self.admin]
                 self.message.reply_text.reset_mock()

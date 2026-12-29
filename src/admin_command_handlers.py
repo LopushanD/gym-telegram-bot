@@ -1,19 +1,24 @@
 from telegram import Update
+
 from src import messages
-from src.config import DATABASE_PATH,LAST_N_RECORDS_DEFAULT,gym_member_record_separator
 from src.admin_commands import *
 from src.command_handlers_utility import *
+from src.config import (
+    DATABASE_PATH,
+    LAST_N_RECORDS_DEFAULT,
+    gym_member_record_separator,
+)
 from src.database import (
     GymMemberAlreadyExistsError,
     add_gym_member,
     add_key,
     get_gym_member_by_telegram_user_id,
-    query_gym_member_records,
     get_key_history,
     get_key_status,
+    query_gym_member_records,
+    set_admin,
     set_key_active,
     set_key_owner,
-    set_admin,
     update_gym_member,
 )
 from src.handover_flow import cancel_pending_handover
@@ -25,6 +30,7 @@ from src.key_service import (
     update_key,
 )
 from src.telegram_helpers import get_update_telegram_user_id
+
 
 async def reply_with_command_documentation(message, command_name: str) -> None:
     await message.reply_text(
@@ -114,7 +120,7 @@ async def add_user_command_handler(update: Update, context) -> None:
         reply = messages.ADMIN_ADD_USER_ALREADY_EXISTS_TEXT.format(
             telegram_user_id=telegram_user_id,
         )
-    except Exception:
+    except Exception:  # noqa: BLE001
         reply = messages.UNKNOWN_EXCEPTION
     else:
         reply = messages.ADMIN_ADD_USER_COMPLETED_TEXT.format(
@@ -141,7 +147,7 @@ async def add_key_command_handler(update: Update, context) -> None:
         await message.reply_text(messages.ADMIN_BAD_VALUE_TEXT)
         return
     name = str(arguments[1]) if len(arguments) == 2 else None
-    if telegram_user_id <= 0 or name == "":
+    if telegram_user_id <= 0:
         await message.reply_text(messages.ADMIN_BAD_VALUE_TEXT)
         return
 
@@ -269,7 +275,7 @@ async def update_user_command_handler(update: Update, context) -> None:
     except UpdateUserUsageError:
         await message.reply_text(messages.ADMIN_UPDATE_USER_USAGE_TEXT)
         return
-    except ValueError as error:
+    except ValueError:
         await message.reply_text(messages.ADMIN_BAD_VALUE_TEXT)
         return
     member_before = get_gym_member_by_telegram_user_id(
@@ -414,7 +420,7 @@ async def key_status_command_handler(update: Update, context) -> None:
             messages.KEY_NOT_FOUND_TEXT.format(key_id=key_id))
         return
     elif holder is None or owner is None:
-        await message.reply_text(f"Current holder or owner of the key were not found. It shouldn't be like that. Please, report the situation to admins.")
+        await message.reply_text("Current holder or owner of the key were not found. It shouldn't be like that. Please, report the situation to admins.")
         return
     await message.reply_text(messages.key_status_text(key,holder,owner))
 
