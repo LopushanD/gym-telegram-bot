@@ -603,8 +603,10 @@ def update_key_table(
                     _record_key_holder_history(connection, key.key_id, *holder_after)
     return query_key_table(database_path, Key(key_id=key.key_id))
 
-def _normalize_telegram_name(telegram_name: str) -> str:
-    telegram_name = telegram_name.strip()
+def _normalize_telegram_name(telegram_name: str | None) -> str:
+    telegram_name = (telegram_name or "").strip()
+    if not telegram_name:
+        raise ValueError("telegram name is required")
     if not telegram_name.startswith("@"):
         telegram_name = f"@{telegram_name}"
     return telegram_name
