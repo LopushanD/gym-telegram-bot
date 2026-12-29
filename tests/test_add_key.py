@@ -62,8 +62,8 @@ class AddKeyDatabaseTests(unittest.TestCase):
             )
             self.assertEqual([], connection.execute("PRAGMA foreign_key_check").fetchall())
 
-    def test_preserves_custom_name_and_creates_a_new_key_on_each_call(self):
-        first_key = add_key(self.path, 20, "Spare")
+    def test_trims_custom_name_and_creates_a_new_key_on_each_call(self):
+        first_key = add_key(self.path, 20, "  Spare  ")
         second_key = add_key(self.path, 20, "Spare2")
 
         self.assertNotEqual(first_key, second_key)
