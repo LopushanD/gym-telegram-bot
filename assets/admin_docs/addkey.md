@@ -10,15 +10,15 @@ Required input:
 \- `owner_telegram_id`: the owner's positive numeric Telegram ID, as used by `/adduser`\.
 
 Optional input:
-\- `key_name`: the key's name\. It can contain multiple words and defaults to "Unnamed"\.
+\- `key_name`: a single word\. If you omit the name, the bot uses "Unnamed"\.
 
 *Examples*
 
 `/addkey 123456789`
 Creates one inactive key named "Unnamed" for this member\.
 
-`/addkey 123456789 Red spare`
-Creates one inactive key named "Red spare" for this member\.
+`/addkey 123456789 Red`
+Creates one inactive key named "Red" for this member\.
 
 >Important:
 >\- Only registered admins can use this command\.
