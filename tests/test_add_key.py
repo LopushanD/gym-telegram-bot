@@ -100,9 +100,6 @@ class AddKeyCommandTests(unittest.IsolatedAsyncioTestCase):
             side_effect=[self.admin, self.owner],
         ))
         self.add_key = self.enterContext(patch("src.admin_command_handlers.add_key", return_value=8))
-        self.key_label = self.enterContext(patch(
-            "src.admin_command_handlers.get_key_label", return_value="8 (Unnamed)",
-        ))
 
     async def test_rejects_unregistered_and_non_admin_requesters(self):
         for member, reply in (
@@ -185,16 +182,28 @@ class AddKeyCommandTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AddKeyIntegrationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_admin_command_persists_key_for_selected_owner(self):
+    def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
-        path = Path(directory) / "keys.sqlite3"
-        initialize_database(path)
-        with database_connection(path) as connection:
+        self.path = Path(directory) / "keys.sqlite3"
+        initialize_database(self.path)
+        with database_connection(self.path) as connection:
             connection.executemany(
                 """INSERT INTO gym_members (id, telegram_user_id, name, surname, room_number, is_admin)
                    VALUES (?, ?, ?, ?, ?, ?)""",
                 [(10, 100, "Admin", "User", 101, 1), (20, 200, "Ada", "Owner", 202, 0)],
             )
+            connection.execute(
+                "INSERT INTO keys (id, current_holder_id, owner_member_id) VALUES (7, 10, 10)"
+            )
+        self.enterContext(patch("src.admin_command_handlers.DATABASE_PATH", self.path))
+
+    async def test_add_key_without_a_name_uses_the_default(self):
+        await self.assert_key_created(["200"], "Unnamed")
+
+    async def test_add_key_saves_the_multiword_name_and_reports_it(self):
+        await self.assert_key_created(["200", "Red", "spare"], "Red spare")
+
+    async def assert_key_created(self, args, expected_name):
         message = SimpleNamespace(reply_text=AsyncMock())
         update = SimpleNamespace(effective_message=message, effective_user=SimpleNamespace(id=100))
 

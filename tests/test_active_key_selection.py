@@ -60,6 +60,9 @@ class ActiveKeySelectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertCountEqual([5, 9], [key.key_id for key in get_active_keys(self.database_path)])
 
     async def test_both_pickup_menus_use_only_existing_active_ids(self):
+        with database_connection(self.database_path) as connection:
+            connection.execute("UPDATE keys SET name = 'Red' WHERE id = 9")
+
         cases = (
             (bot.handle_key_obtained, RECEIVER_HANDOVER_KEY_CHOICE_CALLBACK_PREFIX,
              RECEIVER_KEY_HANDOVER_CANCEL_CALLBACK),
@@ -78,7 +81,7 @@ class ActiveKeySelectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((messages.KEY_CHOICE_PROMPT,), args)
                 buttons = [button for row in kwargs["reply_markup"].inline_keyboard for button in row]
                 self.assertCountEqual(
-                    [("2 (Unnamed)", f"{prefix}:2"), ("9 (Unnamed)", f"{prefix}:9"), ("Cancel", cancel)],
+                    [("2 (Unnamed)", f"{prefix}:2"), ("9 (Red)", f"{prefix}:9"), ("Cancel", cancel)],
                     [(button.text, button.callback_data) for button in buttons],
                 )
 
