@@ -194,30 +194,13 @@ class GiveKeyCommandTests(unittest.IsolatedAsyncioTestCase):
             effective_user=SimpleNamespace(id=100),
         )
 
-    async def test_rejects_non_admin(self):
-        with (
-            patch(
-                "src.admin_command_handlers.get_gym_member_by_telegram_user_id",
-                return_value=build_member(100),
-            ),
-            patch("src.admin_command_handlers.give_key_to_member") as give_key,
+    async def test_unauthorized_requesters_cannot_transfer_keys_or_cancel_handovers(self):
+        for requester, reply, arguments in (
+            (None, messages.AUTH_USER_UNREGISTERED_TEXT, ["1", "200", "--mailbox", "True"]),
+            (build_member(100), messages.ADMIN_COMMAND_FORBIDDEN_TEXT, ["1", "200"]),
+            (build_member(100), messages.ADMIN_COMMAND_FORBIDDEN_TEXT, ["1", "200", "--mailbox", "True"]),
         ):
-            await give_key_command_handler(
-                self.update,
-                SimpleNamespace(args=["1", "200"]),
-            )
-
-        self.message.reply_text.assert_awaited_once_with(
-            messages.ADMIN_COMMAND_FORBIDDEN_TEXT,
-        )
-        give_key.assert_not_called()
-
-    async def test_mailbox_assignment_rejects_unregistered_or_non_admin_requester(self):
-        for requester, reply in (
-            (None, messages.AUTH_USER_UNREGISTERED_TEXT),
-            (build_member(100), messages.ADMIN_COMMAND_FORBIDDEN_TEXT),
-        ):
-            with self.subTest(requester=requester):
+            with self.subTest(requester=requester, arguments=arguments):
                 self.message.reply_text.reset_mock()
                 with (
                     patch("src.admin_command_handlers.get_gym_member_by_telegram_user_id", return_value=requester),
@@ -225,7 +208,7 @@ class GiveKeyCommandTests(unittest.IsolatedAsyncioTestCase):
                     patch("src.admin_command_handlers.cancel_pending_handover") as cancel_handover,
                 ):
                     await give_key_command_handler(
-                        self.update, SimpleNamespace(args=["1", "200", "--mailbox", "True"])
+                        self.update, SimpleNamespace(args=arguments)
                     )
                 self.message.reply_text.assert_awaited_once_with(reply)
                 give_key.assert_not_called()
@@ -249,24 +232,6 @@ class GiveKeyCommandTests(unittest.IsolatedAsyncioTestCase):
                 )
                 give_key.assert_not_called()
                 cancel_handover.assert_not_called()
-
-    async def test_rejects_invalid_arguments(self):
-        with (
-            patch(
-                "src.admin_command_handlers.get_gym_member_by_telegram_user_id",
-                return_value=build_member(100, is_admin=True),
-            ),
-            patch("src.admin_command_handlers.give_key_to_member") as give_key,
-        ):
-            await give_key_command_handler(
-                self.update,
-                SimpleNamespace(args=["not-a-key", "200"]),
-            )
-
-        self.message.reply_text.assert_awaited_once_with(
-            messages.ADMIN_BAD_VALUE_TEXT,
-        )
-        give_key.assert_not_called()
 
     async def test_reports_unregistered_target_member(self):
         with (
@@ -386,8 +351,9 @@ class GiveKeyCommandTests(unittest.IsolatedAsyncioTestCase):
                 give_key.assert_not_called()
                 cancel_handover.assert_not_called()
 
-    async def test_rejects_invalid_mailbox_values_and_non_positive_ids(self):
+    async def test_rejects_invalid_ids_and_mailbox_values(self):
         for arguments in (
+            ["not-a-key", "200"], ["1", "not-a-member"],
             ["1", "200", "-m", "1"], ["1", "200", "--mailbox", "yes"],
             ["1", "200", "--mailbox", ""], ["0", "200", "-m", "True"],
             ["1", "-200", "--mailbox", "False"],

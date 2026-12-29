@@ -5,4 +5,7 @@ __pycache__
 *.pyo
 *.sqlite3
 .env
+.agents
 AGENTS.md
+uv.lock
+pyproject.toml
