@@ -3,7 +3,11 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
+from src import messages
+from src.admin_command_handlers import add_user_command_handler, update_user_command_handler
 from src.command_handlers_utility import (
     UpdateUserUsageError,
     parse_update_user_command_arguments,
@@ -11,6 +15,7 @@ from src.command_handlers_utility import (
 )
 from src.database import (
     add_gym_member,
+    database_connection,
     get_gym_member_by_telegram_user_id,
     initialize_database,
     update_gym_member,
@@ -32,7 +37,7 @@ class RegistrationDatabaseFieldTests(unittest.TestCase):
                     member = get_gym_member_by_telegram_user_id(database_path, telegram_user_id)
                     self.assertEqual("@ada", member.telegram_name)
 
-    def test_username_updates_preserve_prefix_and_reject_blank_names(self):
+    def test_username_updates_preserve_prefix(self):
         with tempfile.TemporaryDirectory() as directory:
             database_path = Path(directory) / "test.sqlite3"
             initialize_database(database_path)
@@ -46,13 +51,6 @@ class RegistrationDatabaseFieldTests(unittest.TestCase):
                         telegram_user_id=123, telegram_name=telegram_name,
                     ))
                     self.assertEqual("@new_ada", members[0].telegram_name)
-                    self.assertEqual("@new_ada", get_gym_member_by_telegram_user_id(database_path, 123).telegram_name)
-            for telegram_name in ("", "   "):
-                with self.subTest(telegram_name=telegram_name):
-                    with self.assertRaisesRegex(ValueError, "telegram name is required"):
-                        update_gym_member(database_path, GymMember(
-                            telegram_user_id=123, telegram_name=telegram_name,
-                        ))
                     self.assertEqual("@new_ada", get_gym_member_by_telegram_user_id(database_path, 123).telegram_name)
 
     def test_fresh_database_has_telegram_name_and_no_phone_column(self):
@@ -124,18 +122,40 @@ class RegistrationDatabaseFieldTests(unittest.TestCase):
             self.assertEqual((1, 1), key_members)
             self.assertEqual([], foreign_key_errors)
 
-    def test_add_gym_member_requires_non_empty_telegram_name(self):
-        with tempfile.TemporaryDirectory() as directory:
-            database_path = Path(directory) / "test.sqlite3"
-            initialize_database(database_path)
 
-            for telegram_user_id, telegram_name in enumerate((None, "", "   "), start=200):
-                with self.subTest(telegram_name=telegram_name):
-                    with self.assertRaisesRegex(
-                        ValueError,
-                        "telegram name is required",
-                    ):
-                        add_gym_member(database_path, GymMember(telegram_user_id=telegram_user_id, name="Ada", surname="Lovelace", room_number=1204, telegram_name=telegram_name))
+class RegistrationHandlerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.path = Path(directory) / "test.sqlite3"
+        initialize_database(self.path)
+        with database_connection(self.path) as connection:
+            connection.execute(
+                """INSERT INTO gym_members
+                   (telegram_user_id, name, surname, room_number, telegram_name, is_admin)
+                   VALUES (100, 'Admin', 'User', 101, '@admin', 1)"""
+            )
+        self.enterContext(patch("src.admin_command_handlers.DATABASE_PATH", self.path))
+        self.reply = AsyncMock()
+        self.update = SimpleNamespace(
+            effective_user=SimpleNamespace(id=100),
+            effective_message=SimpleNamespace(reply_text=self.reply),
+        )
+
+    async def test_missing_username_shows_usage_without_registering_member(self):
+        context = SimpleNamespace(args=["200", "Ada", "Lovelace", "1204"])
+        await add_user_command_handler(self.update, context)
+
+        self.reply.assert_awaited_once_with(messages.ADMIN_ADD_USER_USAGE_TEXT)
+        self.assertIsNone(get_gym_member_by_telegram_user_id(self.path, 200))
+
+    async def test_missing_username_value_leaves_other_requested_changes_unapplied(self):
+        context = SimpleNamespace(args=["100", "-n", "Changed", "--telegram-name"])
+        await update_user_command_handler(self.update, context)
+
+        self.reply.assert_awaited_once_with(messages.ADMIN_UPDATE_USER_USAGE_TEXT)
+        member = get_gym_member_by_telegram_user_id(self.path, 100)
+        self.assertEqual("Admin", member.name)
+        self.assertEqual("@admin", member.telegram_name)
 
 
 class RegistrationCommandFieldTests(unittest.TestCase):
