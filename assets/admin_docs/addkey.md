@@ -10,7 +10,7 @@ Required input:
 \- `owner_telegram_id`: the owner's positive numeric Telegram ID, as used by `/adduser`\.
 
 Optional input:
-\- `key_name`: the key's name\. It can contain multiple words and defaults to "Unnamed"\.
+\- `key_name`: a single word\. If you omit the name, the bot uses "Unnamed"\.
 
 *Examples*
 

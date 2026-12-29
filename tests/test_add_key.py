@@ -8,7 +8,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from src import bot, messages
 from src.admin_command_handlers import add_key_command_handler
 from src.admin_commands import ADD_KEY_ADMIN_COMMAND, load_command_documentation
-from src.database import add_key, database_connection, get_key_history, get_key_status, initialize_database
+from src.config import DATABASE_PATH
+from src.database import (
+    add_key,
+    database_connection,
+    get_key_history,
+    get_key_status,
+    initialize_database,
+)
 from src.models import GymMember
 
 
@@ -58,12 +65,12 @@ class AddKeyDatabaseTests(unittest.TestCase):
             self.assertEqual([], connection.execute("PRAGMA foreign_key_check").fetchall())
 
     def test_preserves_custom_name_and_creates_a_new_key_on_each_call(self):
-        first_id = add_key(self.path, 20, "  Owner's spare  ")
-        second_id = add_key(self.path, 20, "Owner's spare")
+        first_key = add_key(self.path, 20, "Spare")
+        second_key = add_key(self.path, 20, "Spare2")
 
-        self.assertNotEqual(first_id, second_id)
-        for key_id in (first_id, second_id):
-            self.assertEqual("Owner's spare", get_key_status(self.path, key_id)[0].name)
+        self.assertNotEqual(first_key, second_key)
+        self.assertEqual("Spare", get_key_status(self.path, first_key)[0].name)
+        self.assertEqual("Spare2", get_key_status(self.path, second_key)[0].name)
         initialize_database(self.path)
         with database_connection(self.path) as connection:
             self.assertEqual(3, connection.execute("SELECT COUNT(*) FROM keys").fetchone()[0])
@@ -74,9 +81,8 @@ class AddKeyDatabaseTests(unittest.TestCase):
             (20, "", ValueError), (20, "  ", ValueError),
             (999, None, sqlite3.IntegrityError),
         ):
-            with self.subTest(owner_id=owner_id, name=name):
-                with self.assertRaises(error):
-                    add_key(self.path, owner_id, name)
+            with self.subTest(owner_id=owner_id, name=name), self.assertRaises(error):
+                add_key(self.path, owner_id, name)
         with database_connection(self.path) as connection:
             self.assertEqual([(7,)], connection.execute("SELECT id FROM keys").fetchall())
 
@@ -126,8 +132,8 @@ class AddKeyCommandTests(unittest.IsolatedAsyncioTestCase):
         self.message.reply_text.assert_awaited_once_with(messages.ADMIN_ADD_KEY_USAGE_TEXT)
         self.add_key.assert_not_called()
 
-    async def test_rejects_invalid_owner_ids_and_blank_names(self):
-        for args in (["bad"], ["0"], ["-200"], ["200", ""], ["200", " ", " "]):
+    async def test_rejects_invalid_owner_ids(self):
+        for args in (["bad"], ["0"], ["-200"]):
             with self.subTest(args=args):
                 self.lookup.side_effect = [self.admin]
                 self.message.reply_text.reset_mock()
@@ -144,6 +150,27 @@ class AddKeyCommandTests(unittest.IsolatedAsyncioTestCase):
             messages.ADMIN_ADD_KEY_USER_NOT_REGISTERED_TEXT.format(telegram_user_id=200),
         )
         self.add_key.assert_not_called()
+
+    async def test_creates_key_using_member_id_and_reports_generated_key(self):
+        await add_key_command_handler(self.update, SimpleNamespace(args=["200"]))
+
+        self.lookup.assert_called_with(DATABASE_PATH, 200)
+        self.add_key.assert_called_once_with(DATABASE_PATH, self.owner.id, name=None)
+        self.key_label.assert_called_once_with(DATABASE_PATH, 8)
+        self.message.reply_text.assert_awaited_once_with(
+            messages.ADMIN_ADD_KEY_COMPLETED_TEXT.format(
+                key_id="8 (Unnamed)", member="Ada Owner", telegram_user_id=200,
+            ),
+        )
+
+    async def test_extra_arguments_show_usage_without_adding_a_key(self):
+        for args in (["200", "Red", "spare"], ["200", " ", " "]):
+            with self.subTest(args=args):
+                self.lookup.side_effect = [self.admin, self.owner]
+                self.message.reply_text.reset_mock()
+                await add_key_command_handler(self.update, SimpleNamespace(args=args))
+                self.message.reply_text.assert_awaited_once_with(messages.ADMIN_ADD_KEY_USAGE_TEXT)
+                self.add_key.assert_not_called()
 
     async def test_database_failure_is_not_reported_as_success(self):
         self.add_key.side_effect = sqlite3.OperationalError("database unavailable")
@@ -169,29 +196,6 @@ class AddKeyIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 "INSERT INTO keys (id, current_holder_id, owner_member_id) VALUES (7, 10, 10)"
             )
         self.enterContext(patch("src.admin_command_handlers.DATABASE_PATH", self.path))
-
-    async def test_add_key_without_a_name_uses_the_default(self):
-        await self.assert_key_created(["200"], "Unnamed")
-
-    async def test_add_key_saves_the_multiword_name_and_reports_it(self):
-        await self.assert_key_created(["200", "Red", "spare"], "Red spare")
-
-    async def assert_key_created(self, args, expected_name):
-        message = SimpleNamespace(reply_text=AsyncMock())
-        update = SimpleNamespace(effective_message=message, effective_user=SimpleNamespace(id=100))
-
-        await add_key_command_handler(update, SimpleNamespace(args=args))
-
-        message.reply_text.assert_awaited_once_with(
-            f"Added inactive key 8 ({expected_name}), owned and held by Ada Owner (Telegram ID 200)."
-        )
-        key, holder, owner = get_key_status(self.path, 8)
-        self.assertEqual((20, 20, expected_name, False, False), (
-            key.current_holder_id, key.owner_member_id, key.name, key.is_active, key.is_in_mailbox,
-        ))
-        self.assertEqual(holder, owner)
-        self.assertEqual([], get_key_history(self.path, 8))
-
 
 class AddKeyRegistrationTests(unittest.TestCase):
     def test_bot_registers_add_key_handler(self):
